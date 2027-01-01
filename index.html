@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#000000" />
+  <title>ProCam</title>
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 16px);
+      --safe-bottom: env(safe-area-inset-bottom, 20px);
+      --glass: rgba(0, 0, 0, 0.48);
+      --border: rgba(255, 255, 255, 0.2);
+      --accent: #ffd60a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #000; color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      overflow: hidden; user-select: none;
+    }
+    .viewport {
+      position: relative; width: 100%; height: 100%;
+      overflow: hidden; background: #000;
+    }
+    video {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      transform-origin: center center;
+      transition: filter 0.2s ease;
+    }
+    /* Grid 3x3 */
+    .grid {
+      position: absolute; inset: 0; pointer-events: none;
+      display: none;
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr 1fr;
+    }
+    .grid.show { display: grid; }
+    .grid div { border: 0.5px solid rgba(255,255,255,0.28); }
+
+    /* Shutter flash overlay */
+    .flash {
+      position: absolute; inset: 0; background: #fff;
+      opacity: 0; pointer-events: none; z-index: 30;
+    }
+    .flash.active { animation: shutterFlash 0.18s ease-out; }
+    @keyframes shutterFlash {
+      0% { opacity: 0.85; }
+      100% { opacity: 0; }
+    }
+
+    /* Countdown */
+    .countdown {
+      position: absolute; inset: 0;
+      display: none; align-items: center; justify-content: center;
+      font-size: 96px; font-weight: 700;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.7);
+      z-index: 25; pointer-events: none;
+    }
+    .countdown.show { display: flex; }
+
+    /* Top bar */
+    .top-bar {
+      position: absolute; top: 0; left: 0; right: 0;
+      padding: calc(var(--safe-top) + 10px) 14px 12px;
+      display: flex; justify-content: space-between; align-items: center;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.65), transparent);
+      z-index: 15;
+    }
+    .pill-btn {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 13px; font-weight: 600;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      cursor: pointer;
+    }
+    .pill-btn.active { color: #000; background: var(--accent); border-color: var(--accent); }
+
+    /* Bottom controls */
+    .bottom-panel {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      padding: 12px 16px calc(var(--safe-bottom) + 16px);
+      background: linear-gradient(to top, rgba(0,0,0,0.85), rgba(0,0,0,0.25), transparent);
+      z-index: 15;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .filters {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px;
+      scrollbar-width: none; justify-content: center;
+    }
+    .filters::-webkit-scrollbar { display: none; }
+    .filter-chip {
+      flex: 0 0 auto;
+      padding: 6px 12px; border-radius: 999px;
+      background: var(--glass); border: 1px solid var(--border);
+      font-size: 12px; color: #fff; cursor: pointer;
+    }
+    .filter-chip.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; }
+
+    .zoom-row {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+    }
+    .zoom-btn {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: var(--glass); border: 1px solid var(--border);
+      color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .zoom-btn.active { color: var(--accent); border-color: var(--accent); }
+
+    .controls {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px;
+    }
+    .thumb {
+      width: 52px; height: 52px; border-radius: 12px;
+      border: 2px solid rgba(255,255,255,0.6);
+      background: rgba(255,255,255,0.1);
+      overflow: hidden; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; color: rgba(255,255,255,0.7);
+    }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+    .shutter {
+      width: 76px; height: 76px; border-radius: 50%;
+      background: #fff;
+      border: 4px solid rgba(255,255,255,0.35);
+      box-shadow: 0 0 0 3px #fff;
+      cursor: pointer; transition: transform 0.1s ease;
+    }
+    .shutter:active { transform: scale(0.92); }
+
+    .icon-btn {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: var(--glass); border: 1px solid var(--border);
+      color: #fff; font-size: 22px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    /* Preview modal */
+    .modal {
+      position: fixed; inset: 0; background: #000;
+      z-index: 50; display: none; flex-direction: column;
+    }
+    .modal.show { display: flex; }
+    .modal img { width: 100%; flex: 1; object-fit: contain; }
+    .modal-bar {
+      padding: 14px 20px calc(var(--safe-bottom) + 14px);
+      display: flex; justify-content: space-between; gap: 12px;
+      background: #111;
+    }
+    .modal-bar button, .modal-bar a {
+      flex: 1; text-align: center; text-decoration: none;
+      padding: 12px; border-radius: 12px; border: none;
+      font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    .btn-close { background: #333; color: #fff; }
+    .btn-save { background: var(--accent); color: #000; }
+    canvas { display: none; }
+  </style>
+</head>
+<body>
+  <div class="viewport">
+    <video id="video" autoplay playsinline muted></video>
+    <div class="grid" id="grid">
+      <div></div><div></div><div></div>
+      <div></div><div></div><div></div>
+      <div></div><div></div><div></div>
+    </div>
+    <div class="flash" id="flash"></div>
+    <div class="countdown" id="countdown"></div>
+
+    <div class="top-bar">
+      <button class="pill-btn" id="torchBtn">فلاش</button>
+      <button class="pill-btn" id="gridBtn">شبكة</button>
+      <button class="pill-btn" id="timerBtn">مؤقت: 0ث</button>
+    </div>
+
+    <div class="bottom-panel">
+      <div class="filters" id="filters">
+        <button class="filter-chip active" data-filter="none">عادي</button>
+        <button class="filter-chip" data-filter="grayscale(1) contrast(1.15)">سينمائي B&W</button>
+        <button class="filter-chip" data-filter="sepia(0.35) saturate(1.25) contrast(1.05)">دافئ</button>
+        <button class="filter-chip" data-filter="saturate(1.1) hue-rotate(-12deg) brightness(1.03)">بارد</button>
+        <button class="filter-chip" data-filter="contrast(1.35) saturate(1.2)">تباين عالي</button>
+      </div>
+
+      <div class="zoom-row" id="zoomRow">
+        <button class="zoom-btn active" data-zoom="1">1x</button>
+        <button class="zoom-btn" data-zoom="1.5">1.5x</button>
+        <button class="zoom-btn" data-zoom="2">2x</button>
+        <button class="zoom-btn" data-zoom="3">3x</button>
+      </div>
+
+      <div class="controls">
+        <div class="thumb" id="thumbBtn">صورة</div>
+        <button class="shutter" id="snapBtn" aria-label="التقاط"></button>
+        <button class="icon-btn" id="switchBtn" aria-label="تبديل الكاميرا">↻</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="previewModal">
+    <img id="previewImg" alt="آخر صورة" />
+    <div class="modal-bar">
+      <button class="btn-close" id="closeModal">إغلاق</button>
+      <a class="btn-save" id="downloadLink" download="procam.jpg">حفظ الصورة</a>
+    </div>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const grid = document.getElementById('grid');
+    const flash = document.getElementById('flash');
+    const countdownEl = document.getElementById('countdown');
+    const torchBtn = document.getElementById('torchBtn');
+    const gridBtn = document.getElementById('gridBtn');
+    const timerBtn = document.getElementById('timerBtn');
+    const switchBtn = document.getElementById('switchBtn');
+    const snapBtn = document.getElementById('snapBtn');
+    const thumbBtn = document.getElementById('thumbBtn');
+    const previewModal = document.getElementById('previewModal');
+    const previewImg = document.getElementById('previewImg');
+    const downloadLink = document.getElementById('downloadLink');
+    const closeModal = document.getElementById('closeModal');
+
+    let stream = null;
+    let facingMode = 'environment';
+    let currentFilter = 'none';
+    let currentZoom = 1;
+    let timerSeconds = 0;
+    let torchOn = false;
+    let lastDataUrl = null;
+    let isCounting = false;
+
+    async function startCamera() {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+      }
+      torchOn = false;
+      torchBtn.classList.remove('active');
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode,
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+        video.srcObject = stream;
+        applyTransform();
+      } catch (e) {
+        alert('تعذر فتح الكاميرا. تأكد من فتح الصفحة عبر HTTPS ومنح الإذن.');
+      }
+    }
+
+    function applyTransform() {
+      const mirror = facingMode === 'user' ? -1 : 1;
+      video.style.transform = `scale(${currentZoom * mirror}, ${currentZoom})`;
+      video.style.filter = currentFilter;
+    }
+
+    // Filters
+    document.querySelectorAll('.filter-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        applyTransform();
+      });
+    });
+
+    // Zoom
+    document.querySelectorAll('.zoom-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.zoom-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentZoom = parseFloat(btn.dataset.zoom);
+        applyTransform();
+      });
+    });
+
+    // Grid
+    gridBtn.addEventListener('click', () => {
+      grid.classList.toggle('show');
+      gridBtn.classList.toggle('active');
+    });
+
+    // Timer cycle: 0 -> 3 -> 10
+    timerBtn.addEventListener('click', () => {
+      timerSeconds = timerSeconds === 0 ? 3 : timerSeconds === 3 ? 10 : 0;
+      timerBtn.textContent = `مؤقت: ${timerSeconds}ث`;
+      timerBtn.classList.toggle('active', timerSeconds > 0);
+    });
+
+    // Torch (Flashlight - rear camera only if supported)
+    torchBtn.addEventListener('click', async () => {
+      if (!stream) return;
+      const track = stream.getVideoTracks()[0];
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if (!caps.torch) {
+        alert('الفلاش غير مدعوم في هذا المتصفح أو على الكاميرا الأمامية.');
+        return;
+      }
+      torchOn = !torchOn;
+      await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+      torchBtn.classList.toggle('active', torchOn);
+    });
+
+    // Switch camera
+    switchBtn.addEventListener('click', () => {
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      startCamera();
+    });
+
+    // Take photo with optional timer
+    snapBtn.addEventListener('click', () => {
+      if (isCounting || !video.videoWidth) return;
+      if (timerSeconds === 0) {
+        capture();
+        return;
+      }
+      isCounting = true;
+      let left = timerSeconds;
+      countdownEl.textContent = left;
+      countdownEl.classList.add('show');
+      const interval = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(interval);
+          countdownEl.classList.remove('show');
+          isCounting = false;
+          capture();
+        } else {
+          countdownEl.textContent = left;
+        }
+      }, 1000);
+    });
+
+    function capture() {
+      flash.classList.remove('active');
+      void flash.offsetWidth;
+      flash.classList.add('active');
+
+      const w = video.videoWidth;
+      const h = video.videoHeight;
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      ctx.save();
+      ctx.filter = currentFilter;
+      // Crop for digital zoom
+      const sw = w / currentZoom;
+      const sh = h / currentZoom;
+      const sx = (w - sw) / 2;
+      const sy = (h - sh) / 2;
+
+      if (facingMode === 'user') {
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+      ctx.restore();
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+      lastDataUrl = dataUrl;
+      thumbBtn.innerHTML = `<img src="${dataUrl}" alt="thumb" />`;
+
+      const link = document.createElement('a');
+      link.download = `procam-${Date.now()}.jpg`;
+      link.href = dataUrl;
+      downloadLink.href = dataUrl;
+      downloadLink.download = link.download;
+      link.click();
+    }
+
+    // Preview modal
+    thumbBtn.addEventListener('click', () => {
+      if (!lastDataUrl) return;
+      previewImg.src = lastDataUrl;
+      previewModal.classList.add('show');
+    });
+    closeModal.addEventListener('click', () => previewModal.classList.remove('show'));
+
+    startCamera();
+  </script>
+</body>
+</html>
